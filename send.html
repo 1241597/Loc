@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Partilhar localização</title>
+  <style>
+    *{box-sizing:border-box}body{font-family:system-ui,sans-serif;max-width:520px;margin:50px auto;padding:0 18px;color:#17202a;background:#f6f7f9}main{background:white;padding:28px;border-radius:16px;box-shadow:0 4px 24px #0000000d;text-align:center}h1{font-size:1.55rem}p{line-height:1.5;color:#4b5563}button{border:0;border-radius:10px;padding:15px 32px;background:#1769d2;color:white;font-size:1.1rem;font-weight:700;cursor:pointer}button:disabled{opacity:.6;cursor:default}#status{margin-top:22px;min-height:28px}
+  </style>
+</head>
+<body><main>
+  <h1>Partilhar localização</h1>
+  <p>Ao carregar em VER, o navegador vai pedir autorização para enviar a tua localização atual à pessoa que te enviou este link. A localização é enviada uma única vez.</p>
+  <button id="send">VER</button>
+  <p id="status" role="status"></p>
+</main>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js';
+import { getDatabase, ref, set } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-database.js';
+
+// Usa exatamente a mesma configuração do ficheiro index.html.
+const firebaseConfig = {
+  apiKey: 'AIzaSyD0hydh8OUhe0Nx26m7TPDCtkLLcwdVuWU',
+  authDomain: 'locs-548a5.firebaseapp.com',
+  databaseURL: 'https://locs-548a5-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'locs-548a5',
+  appId: '1:1055096280566:web:ceda5a3e6e9d913c9fa3d7'
+};
+
+const key = new URLSearchParams(location.search).get('key');
+const button = document.querySelector('#send');
+const statusEl = document.querySelector('#status');
+let db;
+try {
+  if (!key || !/^[a-f0-9]{48}$/.test(key)) throw new Error('Link inválido ou incompleto.');
+  db = getDatabase(initializeApp(firebaseConfig));
+} catch (e) {
+  statusEl.textContent = e.message || 'Não foi possível iniciar a página.';
+  button.disabled = true;
+}
+
+button.addEventListener('click', () => {
+  if (!db) return;
+  if (!('geolocation' in navigator)) { statusEl.textContent = 'Este navegador não suporta geolocalização.'; return; }
+  button.disabled = true;
+  statusEl.textContent = 'A aguardar a tua autorização de localização…';
+  navigator.geolocation.getCurrentPosition(async position => {
+    try {
+      await set(ref(db, `shares/${key}/location`), {
+        latitude: position.coords.latitude,
+        longitude: position.coords.longitude,
+        accuracy: position.coords.accuracy,
+        createdAt: Date.now()
+      });
+      document.querySelector('h1').textContent = 'Obrigado!';
+      document.querySelector('p').textContent = 'A tua localização foi enviada com sucesso.';
+      statusEl.textContent = '';
+      button.hidden = true;
+    } catch (e) {
+      button.disabled = false;
+      statusEl.textContent = `Não foi possível enviar a localização: ${e.message}`;
+    }
+  }, error => {
+    button.disabled = false;
+    const messages = {1:'A autorização de localização foi recusada.',2:'Não foi possível determinar a localização.',3:'O pedido de localização excedeu o tempo limite.'};
+    statusEl.textContent = messages[error.code] || error.message;
+  }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 });
+});
+</script></body></html>
