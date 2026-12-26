@@ -1,0 +1,12 @@
+{
+  "rules": {
+    "shares": {
+      "$key": {
+        "location": {
+          ".read": true,
+          ".write": "(!data.exists() && newData.hasChildren(['latitude', 'longitude', 'accuracy', 'createdAt']) && newData.child('latitude').isNumber() && newData.child('longitude').isNumber() && newData.child('accuracy').isNumber() && newData.child('createdAt').isNumber()) || (!newData.exists() && data.exists())"
+        }
+      }
+    }
+  }
+}
