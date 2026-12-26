@@ -1,62 +1,75 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="pt">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Teste de API de Geolocalização</title>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Receber localização</title>
   <style>
-    body { font-family: sans-serif; padding: 20px; max-width: 500px; margin: auto; }
-    button { padding: 12px 20px; font-size: 16px; cursor: pointer; }
-    .box { margin-top: 20px; padding: 15px; background: #f4f4f4; border-radius: 8px; }
+    *{box-sizing:border-box}body{font-family:system-ui,sans-serif;max-width:620px;margin:40px auto;padding:0 18px;color:#17202a;background:#f6f7f9}main{background:white;padding:26px;border-radius:16px;box-shadow:0 4px 24px #0000000d}h1{font-size:1.55rem}p{line-height:1.5;color:#4b5563}button{border:0;border-radius:10px;padding:13px 18px;background:#1769d2;color:white;font-size:1rem;font-weight:650;cursor:pointer}input{width:100%;padding:12px;border:1px solid #ccd2da;border-radius:8px;margin:10px 0}#map{width:100%;height:330px;border:0;border-radius:12px;margin-top:16px}#linkbox{display:none;margin-top:18px}#status{margin-top:16px;white-space:pre-wrap}a{color:#145db5;overflow-wrap:anywhere}
   </style>
 </head>
-<body>
+<body><main>
+  <h1>Receber localização</h1>
+  <p>Cria um link único e envia-o à pessoa que vai partilhar a localização. Quando essa pessoa aceitar e carregar em «VER», a localização aparece aqui.</p>
+  <button id="create">Criar link para enviar</button>
+  <section id="linkbox"><p>Envia este link à pessoa:</p><input id="sharelink" readonly><button id="copy">Copiar link</button></section>
+  <p id="status" role="status">À espera de criares uma sessão.</p>
+  <section id="result" hidden><h2>Localização recebida</h2><p id="coords"></p><iframe id="map" title="Mapa da localização" loading="lazy"></iframe><p><a id="openmap" target="_blank" rel="noopener">Abrir mapa em ecrã completo</a></p></section>
+</main>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js';
+import { getDatabase, ref, onValue, remove } from 'https://www.gstatic.com/firebasejs/12.6.0/firebase-database.js';
 
-  <h2>Teste de Sensores de Localização</h2>
-  <p>Ao clicar no botão, o navegador vai pedir permissão para ler o GPS/Wi-Fi.</p>
-  
-  <button onclick="obterLocalizacao()">Ler Localização Atual</button>
+// SUBSTITUI pelos dados da tua aplicação Web no Firebase.
+const firebaseConfig = {
+  apiKey: 'AIzaSyD0hydh8OUhe0Nx26m7TPDCtkLLcwdVuWU',
+  authDomain: 'locs-548a5.firebaseapp.com',
+  databaseURL: 'https://locs-548a5-default-rtdb.europe-west1.firebasedatabase.app',
+  projectId: 'locs-548a5',
+  appId: '1:1055096280566:web:ceda5a3e6e9d913c9fa3d7'
+};
 
-  <div class="box" id="resultado">A aguardar ação...</div>
+const statusEl = document.querySelector('#status');
+const createBtn = document.querySelector('#create');
+let db;
+try {
+  const app = initializeApp(firebaseConfig);
+  db = getDatabase(app);
+} catch (e) {
+  statusEl.textContent = 'Configuração Firebase incompleta. Preenche firebaseConfig nos dois ficheiros.';
+  createBtn.disabled = true;
+}
 
-  <script>
-    function obterLocalizacao() {
-      const caixa = document.getElementById("resultado");
+createBtn.addEventListener('click', () => {
+  if (!db) return;
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  const key = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  const url = new URL('send.html', window.location.href);
+  url.searchParams.set('key', key);
+  document.querySelector('#sharelink').value = url.href;
+  document.querySelector('#linkbox').style.display = 'block';
+  createBtn.disabled = true;
+  statusEl.textContent = 'Link criado. Envia-o e mantém esta página aberta para receber a localização.';
 
-      if (!("geolocation" in navigator)) {
-        caixa.textContent = "Este navegador não suporta geolocalização.";
-        return;
-      }
+  const locationRef = ref(db, `shares/${key}/location`);
+  onValue(locationRef, async snapshot => {
+    const data = snapshot.val();
+    if (!data || document.querySelector('#result').hidden === false) return;
+    document.querySelector('#result').hidden = false;
+    document.querySelector('#coords').textContent = `Precisão aproximada: ${Math.round(data.accuracy)} metros.`;
+    const lat = Number(data.latitude), lon = Number(data.longitude);
+    const delta = 0.006;
+    const bbox = `${lon-delta},${lat-delta},${lon+delta},${lat+delta}`;
+    document.querySelector('#map').src = `https://www.openstreetmap.org/export/embed.html?bbox=${encodeURIComponent(bbox)}&layer=mapnik&marker=${lat}%2C${lon}`;
+    document.querySelector('#openmap').href = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=17/${lat}/${lon}`;
+    statusEl.textContent = 'Localização recebida.';
+    try { await remove(locationRef); } catch (e) { console.warn('Não foi possível apagar o registo:', e); }
+  }, error => { statusEl.textContent = `Erro ao receber dados: ${error.message}`; });
+});
 
-      caixa.textContent = "A pedir permissão e a ler sensores...";
-
-      navigator.geolocation.getCurrentPosition(
-        (posicao) => {
-          const lat = posicao.coords.latitude;
-          const lon = posicao.coords.longitude;
-          const precisao = Math.round(posicao.coords.accuracy);
-
-          caixa.innerHTML = `
-            <strong>Permissão concedida!</strong><br><br>
-            Latitude: ${lat}<br>
-            Longitude: ${lon}<br>
-            Precisão aproximada: ${precisao} metros<br><br>
-            <a href="https://openstreetmap.org{lat}&mlon=${lon}#map=17/${lat}/${lon}" target="_blank">
-              Ver ponto no OpenStreetMap
-            </a>
-          `;
-        },
-        (erro) => {
-          caixa.textContent = "Erro ou permissão negada: " + erro.message;
-        },
-        {
-          enableHighAccuracy: true, // Pede máxima precisão (GPS + Wi-Fi)
-          timeout: 10000,
-          maximumAge: 0
-        }
-      );
-    }
-  </script>
-
-</body>
-</html>
+document.querySelector('#copy').addEventListener('click', async () => {
+  const field = document.querySelector('#sharelink');
+  try { await navigator.clipboard.writeText(field.value); statusEl.textContent = 'Link copiado. Já podes enviá-lo.'; }
+  catch { field.select(); statusEl.textContent = 'Seleciona e copia o link manualmente.'; }
+});
+</script></body></html>
